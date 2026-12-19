@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Target: Redmi K70 (vermeer) HyperOS OS4.0.2.0.XNKCNXM (android13-5.15, Full LTO + Droidspaces)
 set -euo pipefail
 
 MANIFEST_BRANCH="${MANIFEST_BRANCH:-common-android13-5.15-lts}"
