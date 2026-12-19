@@ -5,16 +5,19 @@ MANIFEST_BRANCH="${MANIFEST_BRANCH:-common-android13-5.15-lts}"
 KABI_SLOT_PATCH="${KABI_SLOT_PATCH:-001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch}"
 LTO_MODE="${LTO_MODE:-full}"
 BUILD_TIMESTAMP="${BUILD_TIMESTAMP:-Fri Jul 24 09:15:28 UTC 2026}"
+STOCK_SUBLEVEL="${STOCK_SUBLEVEL:-197}"
+STOCK_LOCALVERSION="${STOCK_LOCALVERSION:--android13-8-00017-g6a42d5ffa908-ab15936251}"
 EXTRA_OPTIONS="${EXTRA_OPTIONS:-CONFIG_USER_NS=y
 CONFIG_IP6_NF_NAT=y
 CONFIG_IP6_NF_TARGET_MASQUERADE=y
 CONFIG_MACVLAN=y}"
 
 echo "=== 配置摘要 ==="
-echo "MANIFEST_BRANCH : $MANIFEST_BRANCH"
-echo "KABI_SLOT_PATCH : $KABI_SLOT_PATCH"
-echo "LTO_MODE        : $LTO_MODE"
-echo "BUILD_TIMESTAMP : ${BUILD_TIMESTAMP:-<now>}"
+echo "MANIFEST_BRANCH    : $MANIFEST_BRANCH"
+echo "KABI_SLOT_PATCH    : $KABI_SLOT_PATCH"
+echo "LTO_MODE           : $LTO_MODE"
+echo "BUILD_TIMESTAMP    : ${BUILD_TIMESTAMP:-<now>}"
+echo "STOCK_RELEASE      : 5.15.${STOCK_SUBLEVEL}${STOCK_LOCALVERSION}"
 
 # 1. 清理磁盘并配置 16G Swap（防 Full LTO OOM）
 if [ "${GITHUB_ACTIONS:-false}" = "true" ]; then
@@ -55,7 +58,23 @@ test -f "$PATCH_FILE" || { echo "未找到补丁: $PATCH_FILE"; ls -la "$(dirnam
 
 cd "$HOME/gki/common"
 patch -p1 < "$PATCH_FILE"
+
+# 4.1 伪装/对齐官方内核版本号（uname -r / /proc/version）与编译时间
 sed -i 's/-dirty//' scripts/setlocalversion
+if [ -n "$STOCK_SUBLEVEL" ]; then
+  sed -i -E "s/^SUBLEVEL = [0-9]+/SUBLEVEL = ${STOCK_SUBLEVEL}/" Makefile
+fi
+if [ -n "$STOCK_LOCALVERSION" ]; then
+  cat > scripts/setlocalversion << EOF
+#!/bin/sh
+echo "${STOCK_LOCALVERSION}"
+EOF
+  chmod +x scripts/setlocalversion
+fi
+
+if [ -n "$BUILD_TIMESTAMP" ] && [ -f scripts/mkcompile_h ]; then
+  perl -pi -e "s{UTS_VERSION=\"\\\$\(echo \\\$UTS_VERSION \\\$CONFIG_FLAGS \\\$TIMESTAMP \\| cut -b -\\\$UTS_LEN\)\"}{UTS_VERSION=\"#1 SMP PREEMPT ${BUILD_TIMESTAMP}\"}" scripts/mkcompile_h
+fi
 
 EXTRA_OPTIONS="$EXTRA_OPTIONS" python3 - << 'PY'
 import os, re
@@ -104,6 +123,9 @@ sed -i 's/BUILD_SYSTEM_DLKM=1/BUILD_SYSTEM_DLKM=0/' common/build.config.gki.aarc
 sed -i '/MODULES_ORDER=android\/gki_aarch64_modules/d' common/build.config.gki.aarch64
 sed -i '/KMI_SYMBOL_LIST_STRICT_MODE/d' common/build.config.gki.aarch64
 
+export KBUILD_BUILD_USER="build-user"
+export KBUILD_BUILD_HOST="build-host"
+export KBUILD_BUILD_VERSION="1"
 if [ -n "$BUILD_TIMESTAMP" ]; then
   export KBUILD_BUILD_TIMESTAMP="$BUILD_TIMESTAMP"
 fi
@@ -112,8 +134,9 @@ LTO="$LTO_MODE" BUILD_CONFIG=common/build.config.gki.aarch64 build/build.sh
 IMG="$HOME/gki/out/android13-5.15/dist/Image"
 test -f "$IMG"
 KVER="$(strings "$IMG" | grep '^Linux version ' | grep -v '%s' | head -n1 | awk '{print $3}')"
-KVER="${KVER:-5.15-gki}"
-echo "Built kernel: $KVER"
+KVER="${KVER:-5.15.${STOCK_SUBLEVEL}${STOCK_LOCALVERSION}}"
+echo "=== Built kernel banner ==="
+strings "$IMG" | grep '^Linux version ' | grep -v '%s' | head -n1 || true
 
 # 6. 打包 AnyKernel3 直刷包（固定 boot 分区）
 rm -rf "$HOME/AnyKernel3"
