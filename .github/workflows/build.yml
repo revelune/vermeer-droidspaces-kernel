@@ -1,0 +1,22 @@
+name: Build K70 GKI 5.15
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/build.sh
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: "K70 5.15 Droidspaces (${{ env.KVER }})"
+          files: |
+            ~/gki/out/android13-5.15/dist/Image
+            ${{ env.AK3_ZIP }}
