@@ -139,7 +139,7 @@ KVER="${KVER:-5.15.${STOCK_SUBLEVEL}${STOCK_LOCALVERSION}}"
 echo "=== Built kernel banner ==="
 strings "$IMG" | grep '^Linux version ' | grep -v '%s' | head -n1 || true
 
-# 6. 打包 AnyKernel3 直刷包（固定 boot 分区）
+# 6. 打包 AnyKernel3 直刷包（固定 boot 分区 + 分步进度提示）
 rm -rf "$HOME/AnyKernel3"
 git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git "$HOME/AnyKernel3"
 cd "$HOME/AnyKernel3"
@@ -169,8 +169,14 @@ PATCH_VBMETA_FLAG=auto;
 
 . tools/ak3-core.sh;
 
+ui_print " ";
+ui_print "[1/4] 目标分区: $BLOCK (槽位: ${slot:-无})";
+ui_print "[2/4] 正在解包当前 boot 分区...";
 split_boot;
+ui_print "[3/4] 解包完成，正在替换内核并回刷 boot...";
 flash_boot;
+ui_print "[4/4] 刷入完成！可以重启手机。";
+ui_print " ";
 EOF
 
 ZIP_NAME="AnyKernel3-${KVER}-droidspaces-${LTO_MODE}.zip"
